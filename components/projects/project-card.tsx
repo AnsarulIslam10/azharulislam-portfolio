@@ -41,10 +41,6 @@ export function ProjectCard({ project }: { project: Card }) {
           <Bookmark className={cn("h-4 w-4", saved && "fill-current")} />
         </button>
       </div>
-      <div className="px-1 pb-1 pt-2">
-        <h3 className="truncate text-sm font-medium">{project.title}</h3>
-        {project.category && <p className="truncate text-xs text-muted-foreground">{project.category.name}</p>}
-      </div>
     </motion.article>
   );
 }
