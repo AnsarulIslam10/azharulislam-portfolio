@@ -10,11 +10,12 @@ import { htmlToText, sanitizeRichText } from "@/lib/sanitize";
 import { slugify } from "@/lib/utils";
 import { projectSchema, zodFieldErrors, type ProjectInput } from "@/lib/validations";
 import type { ActionResult } from "@/lib/types";
+import { revalidateContent } from "@/lib/revalidate";
 
 const UNAUTHORIZED = { ok: false, error: "You are not authorised to do that." } as const;
 
 function revalidateAll() {
-  revalidatePath("/", "layout");
+  revalidateContent();
 }
 
 function uniqueTags(names: string[]) {

@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -17,7 +18,7 @@ import type { LinkTypeValue } from "@/lib/validations";
 
 type Props = { params: Promise<{ slug: string }> };
 
-async function load(slug: string) {
+const load = cache(async (slug: string) => {
   const project = await getProjectBySlug(slug);
   if (!project) return null;
   if (!project.isPublished) {
@@ -25,7 +26,7 @@ async function load(slug: string) {
     if (session?.user?.role !== "ADMIN") return null; // drafts are admin-only
   }
   return project;
-}
+});
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;

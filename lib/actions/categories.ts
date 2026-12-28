@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { getAdminSession } from "@/lib/guard";
 import { categorySchema, zodFieldErrors } from "@/lib/validations";
 import type { ActionResult } from "@/lib/types";
+import { revalidateContent } from "@/lib/revalidate";
 
 const UNAUTHORIZED = { ok: false, error: "You are not authorised to do that." } as const;
 
@@ -25,7 +26,7 @@ export async function createCategory(input: unknown): Promise<ActionResult> {
   if (!p.success) return { ok: false, error: "Please fix the highlighted fields.", fieldErrors: zodFieldErrors(p.error) };
   try {
     await prisma.category.create({ data: { name: p.data.name, slug: p.data.slug, description: p.data.description || null } });
-    revalidatePath("/", "layout");
+    revalidateContent();
     return { ok: true };
   } catch (e) {
     return fail(e);
@@ -39,7 +40,7 @@ export async function updateCategory(id: string, input: unknown): Promise<Action
   if (!p.success) return { ok: false, error: "Please fix the highlighted fields.", fieldErrors: zodFieldErrors(p.error) };
   try {
     await prisma.category.update({ where: { id }, data: { name: p.data.name, slug: p.data.slug, description: p.data.description || null } });
-    revalidatePath("/", "layout");
+    revalidateContent();
     return { ok: true };
   } catch (e) {
     return fail(e);
@@ -51,7 +52,7 @@ export async function deleteCategory(id: string): Promise<ActionResult> {
   if (!z.string().min(1).safeParse(id).success) return { ok: false, error: "Invalid category." };
   try {
     await prisma.category.delete({ where: { id } }); // projects keep existing, categoryId -> null
-    revalidatePath("/", "layout");
+    revalidateContent();
     return { ok: true };
   } catch (e) {
     return fail(e);

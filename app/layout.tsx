@@ -6,7 +6,7 @@ import { Navbar } from "@/components/site/navbar";
 import { site } from "@/lib/site";
 import { SideRail } from "@/components/site/side-rail";
 import "./globals.css";
-
+import NextTopLoader from "nextjs-toploader";
 const inter = Inter({
   subsets: ["latin"],
   variable: "--font-sans",
@@ -44,6 +44,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={inter.variable}>
       <body className="min-h-screen font-sans">
+        <NextTopLoader color="#e24312" height={3} showSpinner={false} />
         <SideRail />
         <div className="pb-16 md:pb-0 md:pl-[72px]">
           <Suspense fallback={<div className="h-16" />}>

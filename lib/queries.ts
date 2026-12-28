@@ -1,4 +1,5 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { ADMIN_PAGE_SIZE, PAGE_SIZE } from "@/lib/constants";
@@ -16,7 +17,13 @@ const cardSelect = {
   category: { select: { name: true, slug: true } },
 } satisfies Prisma.ProjectSelect;
 
-export async function getProjectCards(params: ListParams): Promise<{ items: ProjectCard[]; hasMore: boolean }> {
+// Public reads are cached for 1 hour and cleared instantly by revalidateContent() whenever
+// the admin changes anything. unstable_cache JSON-serialises results (Dates become strings).
+function cached<T extends (...args: any[]) => Promise<any>>(fn: T, key: string): T {
+  return unstable_cache(fn, [key], { tags: ["content"], revalidate: 3600 });
+}
+
+async function queryProjectCards(params: ListParams): Promise<{ items: ProjectCard[]; hasMore: boolean }> {
   const { q, category, featured } = params;
   const page = params.page ?? 1;
 
@@ -46,53 +53,73 @@ export async function getProjectCards(params: ListParams): Promise<{ items: Proj
   return { items: rows.slice(0, PAGE_SIZE), hasMore: rows.length > PAGE_SIZE };
 }
 
-export function getNavCategories() {
-  return prisma.category.findMany({
-    where: { projects: { some: { isPublished: true } } },
-    orderBy: { name: "asc" },
-    select: { id: true, name: true, slug: true },
-  });
+const cachedProjectCards = cached(queryProjectCards, "project-cards");
+
+// free-text searches are not cached (too many unique keys); everything else is
+export function getProjectCards(params: ListParams) {
+  return params.q ? queryProjectCards(params) : cachedProjectCards(params);
 }
 
-export function getCategoriesWithCover() {
-  return prisma.category.findMany({
-    where: { projects: { some: { isPublished: true } } },
-    orderBy: { name: "asc" },
-    select: {
-      id: true,
-      name: true,
-      slug: true,
-      description: true,
-      _count: { select: { projects: { where: { isPublished: true } } } },
-      projects: {
-        where: { isPublished: true },
-        orderBy: { createdAt: "desc" },
-        take: 1,
-        select: { featuredImage: true, featuredWidth: true, featuredHeight: true, title: true },
+export const getNavCategories = cached(
+  async () =>
+    prisma.category.findMany({
+      where: { projects: { some: { isPublished: true } } },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, slug: true },
+    }),
+  "nav-categories",
+);
+
+export const getCategoriesWithCover = cached(
+  async () =>
+    prisma.category.findMany({
+      where: { projects: { some: { isPublished: true } } },
+      orderBy: { name: "asc" },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        description: true,
+        _count: { select: { projects: { where: { isPublished: true } } } },
+        projects: {
+          where: { isPublished: true },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: { featuredImage: true, featuredWidth: true, featuredHeight: true, title: true },
+        },
       },
-    },
-  });
-}
+    }),
+  "categories-with-cover",
+);
 
-export function getCategoryBySlug(slug: string) {
-  return prisma.category.findUnique({ where: { slug } });
-}
+export const getCategoryBySlug = cached(
+  async (slug: string) => prisma.category.findUnique({ where: { slug } }),
+  "category-by-slug",
+);
 
-export function getProjectBySlug(slug: string) {
-  return prisma.project.findUnique({
-    where: { slug },
-    include: {
-      category: true,
-      images: { orderBy: { order: "asc" } },
-      tags: { include: { tag: true } },
-      links: { orderBy: { order: "asc" } },
-    },
-  });
+const cachedProjectBySlug = cached(
+  async (slug: string) =>
+    prisma.project.findUnique({
+      where: { slug },
+      include: {
+        category: true,
+        images: { orderBy: { order: "asc" } },
+        tags: { include: { tag: true } },
+        links: { orderBy: { order: "asc" } },
+      },
+    }),
+  "project-by-slug",
+);
+
+export async function getProjectBySlug(slug: string) {
+  const p = await cachedProjectBySlug(slug);
+  return p ? { ...p, createdAt: new Date(p.createdAt), updatedAt: new Date(p.updatedAt) } : null;
 }
 
 const adjacentSelect = { slug: true, title: true, featuredImage: true } satisfies Prisma.ProjectSelect;
 
-export async function getAdjacentProjects(createdAt: Date) {
+const cachedAdjacent = cached(async (createdAtIso: string) => {
+  const createdAt = new Date(createdAtIso);
   const [newer, older] = await Promise.all([
     prisma.project.findFirst({
       where: { isPublished: true, createdAt: { gt: createdAt } },
@@ -106,9 +133,13 @@ export async function getAdjacentProjects(createdAt: Date) {
     }),
   ]);
   return { newer, older };
+}, "adjacent-projects");
+
+export function getAdjacentProjects(createdAt: Date) {
+  return cachedAdjacent(createdAt.toISOString());
 }
 
-export async function getRelatedProjects(project: { id: string; categoryId: string | null; tagIds: string[] }): Promise<ProjectCard[]> {
+export const getRelatedProjects = cached(async (project: { id: string; categoryId: string | null; tagIds: string[] }): Promise<ProjectCard[]> => {
   const or: Prisma.ProjectWhereInput[] = [];
   if (project.categoryId) or.push({ categoryId: project.categoryId });
   if (project.tagIds.length) or.push({ tags: { some: { tagId: { in: project.tagIds } } } });
@@ -130,11 +161,7 @@ export async function getRelatedProjects(project: { id: string; categoryId: stri
     take: 8 - related.length,
   });
   return [...related, ...fill];
-}
-
-export function getPublishedSlugs() {
-  return prisma.project.findMany({ where: { isPublished: true }, select: { slug: true, updatedAt: true } });
-}
+}, "related-projects");
 
 // ---------- admin ----------
 
