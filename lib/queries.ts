@@ -92,6 +92,19 @@ export const getCategoriesWithCover = cached(
   "categories-with-cover",
 );
 
+export const getPublishedSlugs = cached(
+  async () =>
+    prisma.project.findMany({
+      where: { isPublished: true },
+      select: {
+        slug: true,
+        updatedAt: true,
+      },
+      orderBy: { updatedAt: "desc" },
+    }),
+  "published-slugs",
+);
+
 export const getCategoryBySlug = cached(
   async (slug: string) => prisma.category.findUnique({ where: { slug } }),
   "category-by-slug",
