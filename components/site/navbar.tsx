@@ -2,7 +2,6 @@ import { Suspense } from "react";
 import { SearchBar } from "@/components/site/search-bar";
 import { AuthMenu } from "@/components/site/auth-menu";
 
-
 export function Navbar() {
   return (
     <header className="sticky top-0 z-40 bg-background/85 backdrop-blur-md">
